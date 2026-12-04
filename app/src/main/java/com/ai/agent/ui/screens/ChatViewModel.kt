@@ -1296,10 +1296,22 @@ ALWAYS state index + text + reason before clicking. No exceptions.
                     // v4.0.73: Combined approach — if AI called escalateLevel during the
                     // previous iteration, LevelManager.currentLevel is now higher. Expand
                     // the tool filter to include all tools at the new level.
+                    // v4.1.7: FIX — Don't replace with ALL Level 2 tools (150) → Gemini 400 error.
+                    // Instead, MERGE existing contextual tools + new level's tools, cap at 100.
                     if (useCombined && filterLevel != null && LevelManager.currentLevel > filterLevel!!) {
                         val newLevel = LevelManager.currentLevel
-                        LogCapture.i(TAG, "Level escalated $filterLevel → $newLevel — expanding tool filter to ALL Level $newLevel tools")
-                        contextualToolFilter = LevelManager.getToolsForLevel(newLevel)
+                        val levelTools = LevelManager.getToolsForLevel(newLevel) ?: emptyList()
+                        val currentTools = contextualToolFilter ?: emptyList()
+                        // Merge: keep existing contextual tools + add new level's tools
+                        val merged = (currentTools + levelTools).distinct()
+                        // v4.1.7: Cap at 100 tools — Gemini API 400s with 150 tools
+                        contextualToolFilter = if (merged.size > 100) {
+                            LogCapture.i(TAG, "Level escalated $filterLevel → $newLevel — merged ${currentTools.size} + ${levelTools.size} = ${merged.size} tools, capped to 100")
+                            merged.take(100)
+                        } else {
+                            LogCapture.i(TAG, "Level escalated $filterLevel → $newLevel — merged ${currentTools.size} + ${levelTools.size} = ${merged.size} tools")
+                            merged
+                        }
                         filterLevel = newLevel
                     }
 
